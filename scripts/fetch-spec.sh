@@ -1,15 +1,16 @@
 #!/bin/bash
 # Downloads the Cerebras OpenAPI spec into api/. The spec is not committed;
-# `go generate` fetches it as its first step. Stainless hosts the spec under a
-# URL that carries a content hash and changes on every update, so the current
-# URL is read from the `.stats.yml` of the Cerebras Python SDK repo.
+# `go generate` fetches it as its first step. The spec location is read from the
+# `.stats.yml` of the Cerebras Python SDK repo. It is either a full URL or the
+# path of a spec file committed to that repo.
 set -euo pipefail
 trap 'on_error "$?" "$LINENO"' ERR
 
 LOG_FILE="${LOG_FILE:-/tmp/$(basename "$0" .sh).log}"
 exec > >(tee -a "$LOG_FILE") 2>&1
 
-readonly STATS_URL="https://raw.githubusercontent.com/Cerebras/cerebras-cloud-sdk-python/main/.stats.yml"
+readonly SDK_RAW_BASE_URL="https://raw.githubusercontent.com/Cerebras/cerebras-cloud-sdk-python/main"
+readonly STATS_URL="${SDK_RAW_BASE_URL}/.stats.yml"
 readonly DOWNLOAD_TIMEOUT_SECONDS=60
 readonly SPEC_NAME="openapi.yaml"
 SPEC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/api"
@@ -53,6 +54,10 @@ main() {
 	if [ -z "$spec_url" ]; then
 		log ERROR "no openapi_spec_url in stats=${STATS_URL}"
 		exit 1
+	fi
+	# A relative openapi_spec_url names a spec file committed to the SDK repo.
+	if [[ "$spec_url" != https://* ]]; then
+		spec_url="${SDK_RAW_BASE_URL}/${spec_url#./}"
 	fi
 
 	log INFO "downloading spec=${SPEC_NAME} url=${spec_url}"
