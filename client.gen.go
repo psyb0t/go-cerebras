@@ -287,6 +287,33 @@ func (e ImageContentType) Valid() bool {
 	}
 }
 
+// Defines values for ImageUrlDetail.
+const (
+	ImageUrlDetailAuto     ImageUrlDetail = "auto"
+	ImageUrlDetailHigh     ImageUrlDetail = "high"
+	ImageUrlDetailLow      ImageUrlDetail = "low"
+	ImageUrlDetailMedium   ImageUrlDetail = "medium"
+	ImageUrlDetailOriginal ImageUrlDetail = "original"
+)
+
+// Valid indicates whether the value is a known member of the ImageUrlDetail enum.
+func (e ImageUrlDetail) Valid() bool {
+	switch e {
+	case ImageUrlDetailAuto:
+		return true
+	case ImageUrlDetailHigh:
+		return true
+	case ImageUrlDetailLow:
+		return true
+	case ImageUrlDetailMedium:
+		return true
+	case ImageUrlDetailOriginal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImageUrlContentType.
 const (
 	ImageUrlContentTypeImageUrl ImageUrlContentType = "image_url"
@@ -421,10 +448,13 @@ func (e PublicModelsListResponseObject) Valid() bool {
 
 // Defines values for ReasoningEffort.
 const (
-	ReasoningEffortHigh   ReasoningEffort = "high"
-	ReasoningEffortLow    ReasoningEffort = "low"
-	ReasoningEffortMedium ReasoningEffort = "medium"
-	ReasoningEffortNone   ReasoningEffort = "none"
+	ReasoningEffortHigh    ReasoningEffort = "high"
+	ReasoningEffortLow     ReasoningEffort = "low"
+	ReasoningEffortMax     ReasoningEffort = "max"
+	ReasoningEffortMedium  ReasoningEffort = "medium"
+	ReasoningEffortMinimal ReasoningEffort = "minimal"
+	ReasoningEffortNone    ReasoningEffort = "none"
+	ReasoningEffortXhigh   ReasoningEffort = "xhigh"
 )
 
 // Valid indicates whether the value is a known member of the ReasoningEffort enum.
@@ -434,9 +464,15 @@ func (e ReasoningEffort) Valid() bool {
 		return true
 	case ReasoningEffortLow:
 		return true
+	case ReasoningEffortMax:
+		return true
 	case ReasoningEffortMedium:
 		return true
+	case ReasoningEffortMinimal:
+		return true
 	case ReasoningEffortNone:
+		return true
+	case ReasoningEffortXhigh:
 		return true
 	default:
 		return false
@@ -773,7 +809,7 @@ type ChatCompletionRequest struct {
 	// PromptCacheKey An optional opaque string. The requests with the same prompt cache key would highly likely share the same prompt prefixes. Examples would be IDs of chat conversations, IDs of users, the hashes of system prompts, etc.
 	PromptCacheKey *string `json:"prompt_cache_key,omitempty"`
 
-	// ReasoningEffort Constrains effort on reasoning for reasoning models. Currently supported values are none, low, medium, and high. Reducing reasoning effort can result in faster responses and fewer tokens used on reasoning in a response. If set to None, the model will use the default reasoning effort for the model. If set to 'none', the model will not reason
+	// ReasoningEffort Constrains effort on reasoning for reasoning models. Supported values are none, minimal, low, medium, high, xhigh, and max. Reducing reasoning effort can result in faster responses and fewer tokens used on reasoning in a response. If set to None, the model will use the default reasoning effort for the model. If set to 'none', the model will not reason. Not every model supports every value; unsupported values are rejected per-model downstream.
 	ReasoningEffort *ReasoningEffort `json:"reasoning_effort,omitempty"`
 
 	// ReasoningFormat Determines how reasoning is returned in the response. If set to `parsed`, the reasoning will be returned in the `reasoning` field of the response message as a string. If set to `raw`, the reasoning will be returned in the `content` field of the response message with special tokens. If set to `hidden`, the reasoning will not be returned in the response. If set to `none`, the model's default behavior will be used. If set to `text_parsed`, the reasoning will be returned in the `reasoning` field of the response message as a string, similar to `parsed`, but logprobs will not be separated into `reasoning_logprobs` and `logprobs`.
@@ -1171,9 +1207,12 @@ type ImageContentType string
 
 // ImageUrl Image URL
 type ImageUrl struct {
-	Detail *string `json:"detail,omitempty"`
-	Url    string  `json:"url"`
+	Detail *ImageUrlDetail `json:"detail,omitempty"`
+	Url    string          `json:"url"`
 }
+
+// ImageUrlDetail defines model for ImageUrl.Detail.
+type ImageUrlDetail string
 
 // ImageUrlContent Image URL content for a message.
 type ImageUrlContent struct {
@@ -1398,9 +1437,10 @@ type Prediction_Content struct {
 // PredictionType defines model for Prediction.Type.
 type PredictionType string
 
-// PromptTokensDetails Examples: {"cached_tokens":1020}
+// PromptTokensDetails Examples: {"cached_tokens":1020,"image_tokens":256}
 type PromptTokensDetails struct {
 	CachedTokens *int `json:"cached_tokens,omitempty"`
+	ImageTokens  *int `json:"image_tokens,omitempty"`
 }
 
 // PublicModel Complete model specification following OpenAI-compatible schema
@@ -1616,7 +1656,12 @@ type ToolMessageRequest struct {
 type ToolMessageRequestContent0 = string
 
 // ToolMessageRequestContent1 defines model for ToolMessageRequest.Content.1.
-type ToolMessageRequestContent1 = []TextContent
+type ToolMessageRequestContent1 = []ToolMessageRequest_Content_1_Item
+
+// ToolMessageRequest_Content_1_Item defines model for ToolMessageRequest.Content.1.Item.
+type ToolMessageRequest_Content_1_Item struct {
+	union json.RawMessage
+}
 
 // ToolMessageRequest_Content defines model for ToolMessageRequest.Content.
 type ToolMessageRequest_Content struct {
@@ -1637,7 +1682,6 @@ type TopLogProbs struct {
 type Usage struct {
 	CompletionTokens        *int                     `json:"completion_tokens,omitempty"`
 	CompletionTokensDetails *CompletionTokensDetails `json:"completion_tokens_details,omitempty"`
-	ImageTokens             *int                     `json:"image_tokens,omitempty"`
 	PromptTokens            *int                     `json:"prompt_tokens,omitempty"`
 	PromptTokensDetails     *PromptTokensDetails     `json:"prompt_tokens_details,omitempty"`
 	TotalTokens             *int                     `json:"total_tokens,omitempty"`
@@ -2998,6 +3042,143 @@ func (t SystemMessageRequest_Content) MarshalJSON() ([]byte, error) {
 }
 
 func (t *SystemMessageRequest_Content) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsTextContent returns the union data inside the ToolMessageRequest_Content_1_Item as a TextContent
+func (t ToolMessageRequest_Content_1_Item) AsTextContent() (TextContent, error) {
+	var body TextContent
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTextContent overwrites any union data inside the ToolMessageRequest_Content_1_Item as the provided TextContent
+func (t *ToolMessageRequest_Content_1_Item) FromTextContent(v TextContent) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"text"}`))
+	t.union = b
+	return err
+}
+
+// MergeTextContent performs a merge with any union data inside the ToolMessageRequest_Content_1_Item, using the provided TextContent
+func (t *ToolMessageRequest_Content_1_Item) MergeTextContent(v TextContent) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"text"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsImageUrlContent returns the union data inside the ToolMessageRequest_Content_1_Item as a ImageUrlContent
+func (t ToolMessageRequest_Content_1_Item) AsImageUrlContent() (ImageUrlContent, error) {
+	var body ImageUrlContent
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromImageUrlContent overwrites any union data inside the ToolMessageRequest_Content_1_Item as the provided ImageUrlContent
+func (t *ToolMessageRequest_Content_1_Item) FromImageUrlContent(v ImageUrlContent) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"image_url"}`))
+	t.union = b
+	return err
+}
+
+// MergeImageUrlContent performs a merge with any union data inside the ToolMessageRequest_Content_1_Item, using the provided ImageUrlContent
+func (t *ToolMessageRequest_Content_1_Item) MergeImageUrlContent(v ImageUrlContent) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"image_url"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsImageContent returns the union data inside the ToolMessageRequest_Content_1_Item as a ImageContent
+func (t ToolMessageRequest_Content_1_Item) AsImageContent() (ImageContent, error) {
+	var body ImageContent
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromImageContent overwrites any union data inside the ToolMessageRequest_Content_1_Item as the provided ImageContent
+func (t *ToolMessageRequest_Content_1_Item) FromImageContent(v ImageContent) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"image"}`))
+	t.union = b
+	return err
+}
+
+// MergeImageContent performs a merge with any union data inside the ToolMessageRequest_Content_1_Item, using the provided ImageContent
+func (t *ToolMessageRequest_Content_1_Item) MergeImageContent(v ImageContent) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"image"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ToolMessageRequest_Content_1_Item) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"type"`
+	}
+	err := json.Unmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t ToolMessageRequest_Content_1_Item) ValueByDiscriminator() (interface{}, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "image":
+		return t.AsImageContent()
+	case "image_url":
+		return t.AsImageUrlContent()
+	case "text":
+		return t.AsTextContent()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t ToolMessageRequest_Content_1_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ToolMessageRequest_Content_1_Item) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }

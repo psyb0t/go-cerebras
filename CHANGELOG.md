@@ -2,6 +2,14 @@
 
 All notable changes per release. Versions follow [semver](https://semver.org).
 
+## v0.2.0, 2026-12-12
+
+- Breaking: `ImageUrl.Detail` is now `*ImageUrlDetail` instead of `*string`. The new `ImageUrlDetail` type has the constants `ImageUrlDetailAuto`, `ImageUrlDetailHigh`, `ImageUrlDetailLow`, `ImageUrlDetailMedium` and `ImageUrlDetailOriginal`, plus a `Valid` method.
+- Breaking: `ToolMessageRequestContent1` is now `[]ToolMessageRequest_Content_1_Item` instead of `[]TextContent`. The new `ToolMessageRequest_Content_1_Item` union type has `AsTextContent`, `FromTextContent` and `MergeTextContent`. Callers of `FromToolMessageRequestContent1`, `MergeToolMessageRequestContent1` and `AsToolMessageRequestContent1` must wrap their text parts in the new item type.
+- Breaking: removed `Usage.ImageTokens`. Image token counts are now in `PromptTokensDetails.ImageTokens`.
+- Added `ReasoningEffortMinimal`, `ReasoningEffortXhigh` and `ReasoningEffortMax` to the `ReasoningEffort` values. The `ChatCompletionRequest.ReasoningEffort` documentation notes that a model may reject values it does not support.
+- Raised the minimum Go version in `go.mod` from 1.26.10 to 1.26.12 and moved the development image to `golang:1.26.12-trixie`. This fixes four `net/http` vulnerabilities found by govulncheck: GO-2026-7052, GO-2026-7051, GO-2026-7049 and GO-2026-6859.
+
 ## v0.1.4, 2026-10-28
 
 - Updated Semgrep in the development image to 1.182.1 and refreshed its locked dependencies. certifi 2026.10.23 drops the emSign root CAs whose intermediate keys were compromised (GHSA-6q48-6c7w-9gw2).
